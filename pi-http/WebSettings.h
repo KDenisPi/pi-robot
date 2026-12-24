@@ -546,11 +546,9 @@ public:
      * @param body
      */
     static void send_string(struct mg_connection *conn, const int code, const char* mime_type, const std::string& body){
-        mg_printf(conn, "HTTP/1.1 %u %s\r\n", code, http_status_code_str(code));
-        mg_printf(conn, mime_type);
-        mg_printf(conn, "Content-Length: %u\r\n\r\n", body.length());
-        mg_printf(conn, "%s", body.c_str());
-        conn->is_resp = 0;
+        //mg_http_reply() adds Content-Length and marks the response as complete
+        //(mongoose 7.24 removed c->is_resp, the marker is private to http.c now)
+        mg_http_reply(conn, code, mime_type, "%s", body.c_str());
     }
 
     /**
