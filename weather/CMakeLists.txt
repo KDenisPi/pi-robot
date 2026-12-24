@@ -24,18 +24,42 @@ message( STATUS "CMAKE_BIULD_TYPE is ${CMAKE_BIULD_TYPE}")
 
 add_library(libmosquitto SHARED IMPORTED)
 
-IF(REAL_HARDWARE)
-    add_library(libpi-utils SHARED IMPORTED)
+#
+# pi-robot libraries: first the pi-robot build folder (a fresh build that may not be
+# installed yet, matching the headers from the source tree), then the installed
+# libpi-robot package (/usr/lib). Linked by full path.
+#
+set(PI_ROBOT_BUILD "${PROJECT_SOURCE_DIR}/../build" CACHE PATH "pi-robot build folder, searched before the installed libraries")
+
+set(PI_LIBS pi-utils pi-library pi-smachine pi-mqtt pi-env pi-http)
 IF(USE_SQL_STORAGE)
-    add_library(libpi-sql SHARED IMPORTED)
+    list(APPEND PI_LIBS pi-sql)
 ENDIF()
-    add_library(libpi-library SHARED IMPORTED)
-    add_library(libpi-smachine SHARED IMPORTED)
-    add_library(libpi-mqtt SHARED IMPORTED)
-    add_library(libpi-env SHARED IMPORTED)
-    add_library(libpi-http SHARED IMPORTED)
-ELSE()
-    link_directories("${PROJECT_SOURCE_DIR}/../build")
+
+set(PI_LIB_FILES "")
+set(PI_LIB_SOURCES "")
+foreach(lib ${PI_LIBS})
+    string(MAKE_C_IDENTIFIER "${lib}_LIB" var)
+    #search again on every configure: a new build or install is picked up
+    unset(${var} CACHE)
+    find_library(${var} NAMES ${lib} PATHS ${PI_ROBOT_BUILD} NO_DEFAULT_PATH)
+    IF(${var})
+        list(APPEND PI_LIB_SOURCES "build")
+    ELSE()
+        find_library(${var} NAMES ${lib})
+        IF(NOT ${var})
+            message(FATAL_ERROR "${lib} not found: build pi-robot (${PI_ROBOT_BUILD}) or install the libpi-robot package")
+        ENDIF()
+        list(APPEND PI_LIB_SOURCES "installed")
+    ENDIF()
+    message(STATUS "${lib}: ${${var}}")
+    list(APPEND PI_LIB_FILES ${${var}})
+endforeach()
+
+list(REMOVE_DUPLICATES PI_LIB_SOURCES)
+list(LENGTH PI_LIB_SOURCES n_sources)
+IF(n_sources GREATER 1)
+    message(WARNING "pi-robot libraries come from both ${PI_ROBOT_BUILD} and the installed package: rebuild pi-robot completely or install it")
 ENDIF()
 
 #
@@ -58,10 +82,7 @@ message( STATUS "GCC is ${CMAKE_CXX_COMPILER_VERSION}")
 message( STATUS "CMAKE_CXX_FLAGS:  ${CMAKE_CXX_FLAGS}" )
 
 
-set(EXTRA_LIBS ${EXTRA_LIBS} pi-utils pi-library pi-smachine pi-mqtt pi-env pi-http mosquitto pthread dl curl rt)
-IF(USE_SQL_STORAGE)
-set(EXTRA_LIBS ${EXTRA_LIBS} pi-sql)
-ENDIF()
+set(EXTRA_LIBS ${EXTRA_LIBS} ${PI_LIB_FILES} mosquitto pthread dl curl rt)
 
 IF(${CMAKE_SYSTEM_PROCESSOR} MATCHES "x86_64")
     message(STATUS "Support for 64")
